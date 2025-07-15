@@ -42,7 +42,10 @@ export default function SignUpPage() {
     }
 
     if (data.user) {
-      router.push("/auth/pin-verify")
+      setSuccess(true)
+      setTimeout(() => {
+        router.push("/auth/login")
+      }, 2000)
     }
 
     setLoading(false)

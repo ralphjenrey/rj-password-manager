@@ -65,8 +65,6 @@ export default function DashboardPage() {
           error,
         } = await supabase.auth.getUser()
 
-        console.log("User data:", user)
-
         if (error || !user) {
           router.push("/auth/login")
           return
