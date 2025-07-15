@@ -9,11 +9,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { signIn } from "@/lib/auth"
+import { getCurrentUser, signIn } from "@/lib/auth"
 import Link from "next/link"
 import { GoogleSignIn } from "@/components/google-sign-in"
+import { supabase } from "@/lib/supabase"
+
 
 export default function LoginPage() {
+
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [loading, setLoading] = useState(false)
@@ -25,7 +28,9 @@ export default function LoginPage() {
     setLoading(true)
     setError("")
 
-    const { data, error: authError } = await signIn(email, password)
+    const { data, error: authError } = await signIn(email, password);
+
+
 
     if (authError) {
       setError(authError.message)

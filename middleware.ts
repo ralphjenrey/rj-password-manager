@@ -25,15 +25,15 @@ export async function middleware(req: NextRequest) {
       return NextResponse.next()
     }
 
-    // If user is not signed in and the current path is not /auth, redirect to /auth/login
-    if (!session && !req.nextUrl.pathname.startsWith("/auth")) {
-      return NextResponse.redirect(new URL("/auth/login", req.url))
-    }
+    // // If user is not signed in and the current path is not /auth, redirect to /auth/login
+    // if (!session && !req.nextUrl.pathname.startsWith("/auth")) {
+    //   return NextResponse.redirect(new URL("/auth/login", req.url))
+    // }
 
-    // If user is signed in and the current path is /auth/login or /auth/signup, redirect to dashboard
-    if (session && (req.nextUrl.pathname === "/auth/login" || req.nextUrl.pathname === "/auth/signup")) {
-      return NextResponse.redirect(new URL("/dashboard", req.url))
-    }
+    // // If user is signed in and the current path is /auth/login or /auth/signup, redirect to dashboard
+    // if (session && (req.nextUrl.pathname === "/auth/login" || req.nextUrl.pathname === "/auth/signup")) {
+    //   return NextResponse.redirect(new URL("/dashboard", req.url))
+    // }
 
     return res
   } catch (error) {

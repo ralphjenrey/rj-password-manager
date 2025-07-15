@@ -13,7 +13,7 @@ export default function HomePage() {
         const {
           data: { user },
           error,
-        } = await supabase.auth.getUser()
+        } = await supabase.auth.getUser();
 
         if (error) {
           console.error("Auth check failed:", error)
