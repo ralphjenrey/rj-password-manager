@@ -1,0 +1,2 @@
+-- Insert sample groups (these will be created per user)
+-- This is just for reference, actual data will be created through the app
