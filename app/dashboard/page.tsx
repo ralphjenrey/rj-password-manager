@@ -6,13 +6,15 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { Plus, Search, Eye, EyeOff, Copy, LogOut } from "lucide-react"
+import { Plus, Search, Eye, EyeOff, Copy, LogOut, Edit, Trash2, MoreVertical } from "lucide-react"
 import { signOut } from "@/lib/auth"
 import { supabase } from "@/lib/supabase"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 
 interface Group {
   id: string
@@ -40,6 +42,9 @@ export default function DashboardPage() {
   const [showPasswords, setShowPasswords] = useState<{ [key: string]: boolean }>({})
   const [isAddPasswordOpen, setIsAddPasswordOpen] = useState(false)
   const [isAddGroupOpen, setIsAddGroupOpen] = useState(false)
+  const [isEditPasswordOpen, setIsEditPasswordOpen] = useState(false)
+  const [editingPassword, setEditingPassword] = useState<Password | null>(null)
+  const [deletePasswordId, setDeletePasswordId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const router = useRouter()
 
@@ -145,6 +150,69 @@ export default function DashboardPage() {
         name: "",
         description: "",
       })
+      await loadData(user.id)
+    }
+  }
+
+  const openEditPassword = (password: Password) => {
+    setEditingPassword(password)
+    setPasswordForm({
+      title: password.title,
+      username: password.username || "",
+      password: password.password,
+      url: password.url || "",
+      notes: password.notes || "",
+      group_id: password.group_id || "",
+    })
+    setIsEditPasswordOpen(true)
+  }
+
+  const updatePassword = async () => {
+    if (!editingPassword || !passwordForm.title || !passwordForm.password) return
+
+    const { error } = await supabase
+      .from("passwords")
+      .update({
+        title: passwordForm.title,
+        username: passwordForm.username || null,
+        password: passwordForm.password,
+        url: passwordForm.url || null,
+        notes: passwordForm.notes || null,
+        group_id: passwordForm.group_id || null,
+      })
+      .eq("id", editingPassword.id)
+
+    if (!error) {
+      setIsEditPasswordOpen(false)
+      setEditingPassword(null)
+      setPasswordForm({
+        title: "",
+        username: "",
+        password: "",
+        url: "",
+        notes: "",
+        group_id: "",
+      })
+      await loadData(user.id)
+    }
+  }
+
+  const deletePassword = async (passwordId: string) => {
+    const { error } = await supabase.from("passwords").delete().eq("id", passwordId)
+
+    if (!error) {
+      setDeletePasswordId(null)
+      await loadData(user.id)
+    }
+  }
+
+  const movePasswordToGroup = async (passwordId: string, newGroupId: string | null) => {
+    const { error } = await supabase
+      .from("passwords")
+      .update({ group_id: newGroupId })
+      .eq("id", passwordId)
+
+    if (!error) {
       await loadData(user.id)
     }
   }
@@ -420,6 +488,40 @@ export default function DashboardPage() {
                             </div>
                           )}
                         </div>
+
+                        {/* Actions Menu */}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm">
+                              <MoreVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => openEditPassword(password)}>
+                              <Edit className="h-4 w-4 mr-2" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setDeletePasswordId(password.id)}>
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Delete
+                            </DropdownMenuItem>
+                            {groups.length > 0 && (
+                              <>
+                                <DropdownMenuItem onClick={() => movePasswordToGroup(password.id, null)}>
+                                  Move to: No Group
+                                </DropdownMenuItem>
+                                {groups.map((group) => (
+                                  <DropdownMenuItem
+                                    key={group.id}
+                                    onClick={() => movePasswordToGroup(password.id, group.id)}
+                                  >
+                                    Move to: {group.name}
+                                  </DropdownMenuItem>
+                                ))}
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     </CardContent>
                   </Card>
@@ -429,6 +531,103 @@ export default function DashboardPage() {
           </div>
         </div>
       </main>
+
+      {/* Edit Password Dialog */}
+      <Dialog open={isEditPasswordOpen} onOpenChange={setIsEditPasswordOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Password</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="editTitle">Title *</Label>
+              <Input
+                id="editTitle"
+                value={passwordForm.title}
+                onChange={(e) => setPasswordForm((prev) => ({ ...prev, title: e.target.value }))}
+                placeholder="e.g., Gmail, Facebook"
+              />
+            </div>
+            <div>
+              <Label htmlFor="editUsername">Username/Email</Label>
+              <Input
+                id="editUsername"
+                value={passwordForm.username}
+                onChange={(e) => setPasswordForm((prev) => ({ ...prev, username: e.target.value }))}
+                placeholder="username or email"
+              />
+            </div>
+            <div>
+              <Label htmlFor="editPassword">Password *</Label>
+              <Input
+                id="editPassword"
+                type="password"
+                value={passwordForm.password}
+                onChange={(e) => setPasswordForm((prev) => ({ ...prev, password: e.target.value }))}
+                placeholder="password"
+              />
+            </div>
+            <div>
+              <Label htmlFor="editUrl">URL</Label>
+              <Input
+                id="editUrl"
+                value={passwordForm.url}
+                onChange={(e) => setPasswordForm((prev) => ({ ...prev, url: e.target.value }))}
+                placeholder="https://example.com"
+              />
+            </div>
+            <div>
+              <Label htmlFor="editGroup">Group</Label>
+              <Select
+                value={passwordForm.group_id}
+                onValueChange={(value) => setPasswordForm((prev) => ({ ...prev, group_id: value }))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a group" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No Group</SelectItem>
+                  {groups.map((group) => (
+                    <SelectItem key={group.id} value={group.id}>
+                      {group.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="editNotes">Notes</Label>
+              <Textarea
+                id="editNotes"
+                value={passwordForm.notes}
+                onChange={(e) => setPasswordForm((prev) => ({ ...prev, notes: e.target.value }))}
+                placeholder="Additional notes"
+              />
+            </div>
+            <Button onClick={updatePassword} className="w-full">
+              Update Password
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={deletePasswordId !== null} onOpenChange={() => setDeletePasswordId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete the password.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => deletePasswordId && deletePassword(deletePasswordId)}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
