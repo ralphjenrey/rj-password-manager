@@ -16,6 +16,8 @@ export function GoogleSignIn({ mode = "signin", className }: GoogleSignInProps) 
   const [error, setError] = useState("")
   const router = useRouter()
 
+  const baseUrl = process.env.NEXTAUTH_URL;
+
   const handleGoogleSignIn = async () => {
     try {
       setLoading(true)
@@ -24,7 +26,7 @@ export function GoogleSignIn({ mode = "signin", className }: GoogleSignInProps) 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: `${baseUrl}/auth/callback`,
           queryParams: {
             access_type: "offline",
             prompt: "consent",
