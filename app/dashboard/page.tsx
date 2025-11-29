@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { Plus, Search, Eye, EyeOff, Copy, LogOut, Edit, Trash2, MoreVertical } from "lucide-react"
+import { Plus, Search, Eye, EyeOff, Copy, LogOut, Edit, Trash2, MoreVertical, Check } from "lucide-react"
 import { signOut } from "@/lib/auth"
 import { supabase } from "@/lib/supabase"
+import { encryptPassword, decryptPassword } from "@/lib/encryption"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -40,6 +41,7 @@ export default function DashboardPage() {
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedGroup, setSelectedGroup] = useState<string>("all")
   const [showPasswords, setShowPasswords] = useState<{ [key: string]: boolean }>({})
+  const [copiedFields, setCopiedFields] = useState<{ [key: string]: boolean }>({})
   const [isAddPasswordOpen, setIsAddPasswordOpen] = useState(false)
   const [isAddGroupOpen, setIsAddGroupOpen] = useState(false)
   const [isEditPasswordOpen, setIsEditPasswordOpen] = useState(false)
@@ -105,7 +107,13 @@ export default function DashboardPage() {
       .order("title")
 
     setGroups(groupsData || [])
-    setPasswords(passwordsData || [])
+    
+    // Decrypt passwords for display
+    const decryptedPasswords = (passwordsData || []).map(pwd => ({
+      ...pwd,
+      password: decryptPassword(pwd.password)
+    }))
+    setPasswords(decryptedPasswords)
   }
 
   const handleSignOut = async () => {
@@ -116,8 +124,12 @@ export default function DashboardPage() {
   const addPassword = async () => {
     if (!passwordForm.title || !passwordForm.password) return
 
+    // Encrypt password before saving
+    const encryptedPassword = encryptPassword(passwordForm.password)
+
     const { error } = await supabase.from("passwords").insert({
       ...passwordForm,
+      password: encryptedPassword,
       user_id: user.id,
       group_id: passwordForm.group_id || null,
     })
@@ -170,12 +182,15 @@ export default function DashboardPage() {
   const updatePassword = async () => {
     if (!editingPassword || !passwordForm.title || !passwordForm.password) return
 
+    // Encrypt password before updating
+    const encryptedPassword = encryptPassword(passwordForm.password)
+
     const { error } = await supabase
       .from("passwords")
       .update({
         title: passwordForm.title,
         username: passwordForm.username || null,
-        password: passwordForm.password,
+        password: encryptedPassword,
         url: passwordForm.url || null,
         notes: passwordForm.notes || null,
         group_id: passwordForm.group_id || null,
@@ -224,8 +239,12 @@ export default function DashboardPage() {
     }))
   }
 
-  const copyToClipboard = (text: string) => {
+  const copyToClipboard = (text: string, fieldId: string) => {
     navigator.clipboard.writeText(text)
+    setCopiedFields((prev) => ({ ...prev, [fieldId]: true }))
+    setTimeout(() => {
+      setCopiedFields((prev) => ({ ...prev, [fieldId]: false }))
+    }, 2000)
   }
 
   const filteredPasswords = passwords.filter((password) => {
@@ -444,8 +463,12 @@ export default function DashboardPage() {
                             <div className="flex items-center gap-2 mb-2">
                               <span className="text-sm text-gray-600">Username:</span>
                               <span className="text-sm">{password.username}</span>
-                              <Button variant="ghost" size="sm" onClick={() => copyToClipboard(password.username!)}>
-                                <Copy className="h-3 w-3" />
+                              <Button variant="ghost" size="sm" onClick={() => copyToClipboard(password.username!, `username-${password.id}`)}>
+                                {copiedFields[`username-${password.id}`] ? (
+                                  <Check className="h-3 w-3 text-green-600" />
+                                ) : (
+                                  <Copy className="h-3 w-3" />
+                                )}
                               </Button>
                             </div>
                           )}
@@ -462,8 +485,12 @@ export default function DashboardPage() {
                                 <Eye className="h-3 w-3" />
                               )}
                             </Button>
-                            <Button variant="ghost" size="sm" onClick={() => copyToClipboard(password.password)}>
-                              <Copy className="h-3 w-3" />
+                            <Button variant="ghost" size="sm" onClick={() => copyToClipboard(password.password, `password-${password.id}`)}>
+                              {copiedFields[`password-${password.id}`] ? (
+                                <Check className="h-3 w-3 text-green-600" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
                             </Button>
                           </div>
 
