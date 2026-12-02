@@ -1,7 +1,24 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
+import { PIN_COOKIE, readPinSession } from "@/lib/pin-session"
 
 export async function middleware(req: NextRequest) {
+  // The landing page is a static file in public/ (built with taste-skill); serve it at the root.
+  // Signed-in visitors are sent on to /dashboard by a script in the page itself, since the
+  // Supabase session lives in localStorage and is not visible here.
+  if (req.nextUrl.pathname === "/") {
+    return NextResponse.rewrite(new URL("/home.html", req.url))
+  }
+
+  // The vault page needs the PIN cookie. The data itself is guarded again in /api/vault,
+  // which also checks the cookie was issued to the signed-in user.
+  if (req.nextUrl.pathname.startsWith("/dashboard")) {
+    const userId = await readPinSession(req.cookies.get(PIN_COOKIE)?.value).catch(() => null)
+    if (!userId) {
+      return NextResponse.redirect(new URL("/auth/pin-verify", req.url))
+    }
+  }
+
   // For auth callback, always allow through
   if (req.nextUrl.pathname === "/auth/callback") {
     return NextResponse.next()
@@ -44,5 +61,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|favicon.svg|home.html|share.jpg|assets/).*)"],
 }

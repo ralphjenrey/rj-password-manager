@@ -3,10 +3,10 @@
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { AuthShell } from "@/components/auth-shell"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
-import { setupPin } from "@/lib/auth"
+import { hasPinSetup, setupPin } from "@/lib/auth"
 import { supabase } from "@/lib/supabase"
 
 export default function PinSetupPage() {
@@ -28,6 +28,13 @@ export default function PinSetupPage() {
 
         if (error || !user) {
           router.push("/auth/login")
+          return
+        }
+
+        // a PIN can only be created once; anyone who has one is sent to enter it
+        const { hasPin } = await hasPinSetup()
+        if (hasPin) {
+          router.push("/auth/pin-verify")
           return
         }
 
@@ -58,10 +65,15 @@ export default function PinSetupPage() {
     setLoading(true)
     setError("")
 
-    const { error: setupError } = await setupPin(user.id, pin)
+    const { error: setupError, exists } = await setupPin(pin)
+
+    if (exists) {
+      router.push("/auth/pin-verify")
+      return
+    }
 
     if (setupError) {
-      setError(setupError.message)
+      setError(setupError)
       setLoading(false)
       return
     }
@@ -71,19 +83,20 @@ export default function PinSetupPage() {
   }
 
   if (!user) {
-    return <div>Loading...</div>
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground" role="status">
+        Opening your vault…
+      </div>
+    )
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-2xl text-center">Setup 2FA PIN</CardTitle>
-          <CardDescription className="text-center">
-            {step === 1 ? "Create a 6-digit PIN for additional security" : "Confirm your PIN"}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
+    <AuthShell
+      step="Step 2 of 2"
+      title={step === 1 ? "Create a 6-digit PIN" : "Type the PIN again"}
+      description={step === 1 ? "You type it after every sign-in, before the vault opens. There is no reset yet, so keep it safe." : "This makes sure the PIN is the one you meant."}
+    >
+        <div className="space-y-6">
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
@@ -92,33 +105,33 @@ export default function PinSetupPage() {
 
           {step === 1 ? (
             <div className="space-y-4">
-              <div className="flex justify-center">
+              <div className="flex">
                 <InputOTP maxLength={6} value={pin} onChange={setPin}>
                   <InputOTPGroup>
-                    <InputOTPSlot index={0} />
-                    <InputOTPSlot index={1} />
-                    <InputOTPSlot index={2} />
-                    <InputOTPSlot index={3} />
-                    <InputOTPSlot index={4} />
-                    <InputOTPSlot index={5} />
+                    <InputOTPSlot index={0} className="h-14 w-12 text-lg" />
+                    <InputOTPSlot index={1} className="h-14 w-12 text-lg" />
+                    <InputOTPSlot index={2} className="h-14 w-12 text-lg" />
+                    <InputOTPSlot index={3} className="h-14 w-12 text-lg" />
+                    <InputOTPSlot index={4} className="h-14 w-12 text-lg" />
+                    <InputOTPSlot index={5} className="h-14 w-12 text-lg" />
                   </InputOTPGroup>
                 </InputOTP>
               </div>
-              <Button onClick={handlePinSubmit} className="w-full" disabled={pin.length !== 6}>
+              <Button onClick={handlePinSubmit} className="h-11 w-full" disabled={pin.length !== 6}>
                 Continue
               </Button>
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="flex justify-center">
+              <div className="flex">
                 <InputOTP maxLength={6} value={confirmPin} onChange={setConfirmPin}>
                   <InputOTPGroup>
-                    <InputOTPSlot index={0} />
-                    <InputOTPSlot index={1} />
-                    <InputOTPSlot index={2} />
-                    <InputOTPSlot index={3} />
-                    <InputOTPSlot index={4} />
-                    <InputOTPSlot index={5} />
+                    <InputOTPSlot index={0} className="h-14 w-12 text-lg" />
+                    <InputOTPSlot index={1} className="h-14 w-12 text-lg" />
+                    <InputOTPSlot index={2} className="h-14 w-12 text-lg" />
+                    <InputOTPSlot index={3} className="h-14 w-12 text-lg" />
+                    <InputOTPSlot index={4} className="h-14 w-12 text-lg" />
+                    <InputOTPSlot index={5} className="h-14 w-12 text-lg" />
                   </InputOTPGroup>
                 </InputOTP>
               </div>
@@ -135,13 +148,12 @@ export default function PinSetupPage() {
                   Back
                 </Button>
                 <Button onClick={handleConfirmSubmit} className="flex-1" disabled={confirmPin.length !== 6 || loading}>
-                  {loading ? "Setting up..." : "Complete Setup"}
+                  {loading ? "Saving…" : "Save PIN"}
                 </Button>
               </div>
             </div>
           )}
-        </CardContent>
-      </Card>
-    </div>
+        </div>
+    </AuthShell>
   )
 }

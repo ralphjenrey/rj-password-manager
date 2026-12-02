@@ -10,15 +10,7 @@ export async function GET(request: Request) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code)
 
     if (!error && data.user) {
-      // Check if user has PIN setup
-      const { data: pinData } = await supabase.from("user_pins").select("id").eq("user_id", data.user.id).single()
-
-      // If no PIN setup, redirect to PIN setup page
-      if (!pinData) {
-        return NextResponse.redirect(`${origin}/auth/pin-setup`)
-      }
-
-      // If PIN exists, redirect to PIN verification
+      // pin-verify sends anyone without a PIN on to pin-setup (user_pins is not readable from here)
       return NextResponse.redirect(`${origin}/auth/pin-verify`)
     }
   }

@@ -3,10 +3,10 @@
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { AuthShell } from "@/components/auth-shell"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
-import { verifyPin } from "@/lib/auth"
+import { hasPinSetup, verifyPin } from "@/lib/auth"
 import { supabase } from "@/lib/supabase"
 
 export default function PinVerifyPage() {
@@ -29,9 +29,9 @@ export default function PinVerifyPage() {
           return
         }
 
-        const { data: pinData } = await supabase.from("user_pins").select("id").eq("user_id", user.id).single()
+        const { hasPin } = await hasPinSetup()
 
-        if (!pinData) {
+        if (!hasPin) {
           router.push("/auth/pin-setup")
           return
         }
@@ -54,10 +54,22 @@ export default function PinVerifyPage() {
     setLoading(true)
     setError("")
 
-    const { isValid, error: verifyError } = await verifyPin(user.id, pin)
+    const result = await verifyPin(pin)
 
-    if (verifyError || !isValid) {
-      setError("Invalid PIN. Please try again.")
+    if (result.status !== "ok") {
+      if (result.status === "wrong") {
+        setError(
+          `That PIN does not match. ${result.attempts_left} ${result.attempts_left === 1 ? "try" : "tries"} left before the vault locks for 15 minutes.`,
+        )
+      } else if (result.status === "locked") {
+        const minutes = Math.max(1, Math.ceil((new Date(result.locked_until).getTime() - Date.now()) / 60000))
+        setError(`Too many wrong PINs. The vault is locked for ${minutes} more ${minutes === 1 ? "minute" : "minutes"}.`)
+      } else if (result.status === "no_pin") {
+        router.push("/auth/pin-setup")
+        return
+      } else {
+        setError("Could not check the PIN. Try again.")
+      }
       setPin("")
       setLoading(false)
       return
@@ -68,17 +80,16 @@ export default function PinVerifyPage() {
   }
 
   if (!user) {
-    return <div>Loading...</div>
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground" role="status">
+        Opening your vault…
+      </div>
+    )
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-2xl text-center">Enter Your PIN</CardTitle>
-          <CardDescription className="text-center">Please enter your 6-digit PIN to continue</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
+    <AuthShell title="Enter your PIN" description="Type your 6-digit PIN to open the vault.">
+        <div className="space-y-6">
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
@@ -86,24 +97,23 @@ export default function PinVerifyPage() {
           )}
 
           <div className="space-y-4">
-            <div className="flex justify-center">
+            <div className="flex">
               <InputOTP maxLength={6} value={pin} onChange={setPin}>
                 <InputOTPGroup>
-                  <InputOTPSlot index={0} />
-                  <InputOTPSlot index={1} />
-                  <InputOTPSlot index={2} />
-                  <InputOTPSlot index={3} />
-                  <InputOTPSlot index={4} />
-                  <InputOTPSlot index={5} />
+                  <InputOTPSlot index={0} className="h-14 w-12 text-lg" />
+                  <InputOTPSlot index={1} className="h-14 w-12 text-lg" />
+                  <InputOTPSlot index={2} className="h-14 w-12 text-lg" />
+                  <InputOTPSlot index={3} className="h-14 w-12 text-lg" />
+                  <InputOTPSlot index={4} className="h-14 w-12 text-lg" />
+                  <InputOTPSlot index={5} className="h-14 w-12 text-lg" />
                 </InputOTPGroup>
               </InputOTP>
             </div>
-            <Button onClick={handleSubmit} className="w-full" disabled={pin.length !== 6 || loading}>
-              {loading ? "Verifying..." : "Verify PIN"}
+            <Button onClick={handleSubmit} className="h-11 w-full" disabled={pin.length !== 6 || loading}>
+              {loading ? "Checking…" : "Open vault"}
             </Button>
           </div>
-        </CardContent>
-      </Card>
-    </div>
+        </div>
+    </AuthShell>
   )
 }

@@ -1,5 +1,4 @@
 import { supabase } from "./supabase"
-import bcrypt from "bcryptjs"
 
 export async function signUp(email: string, password: string) {
   const { data, error } = await supabase.auth.signUp({
@@ -41,32 +40,40 @@ export async function getCurrentUser() {
   }
 }
 
-export async function setupPin(userId: string, pin: string) {
-  const pinHash = await bcrypt.hash(pin, 10)
-
-  const { data, error } = await supabase
-    .from("user_pins")
-    .upsert({
-      user_id: userId,
-      pin_hash: pinHash,
-      is_verified: true,
-    })
-    .select()
-
-  return { data, error }
+/** Headers that let the vault API know who is asking (the session lives in localStorage). */
+export async function authHeaders(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  return token ? { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } : { "Content-Type": "application/json" }
 }
 
-export async function verifyPin(userId: string, pin: string) {
-  const { data, error } = await supabase.from("user_pins").select("pin_hash").eq("user_id", userId).single()
-
-  if (error || !data) return { isValid: false, error }
-
-  const isValid = await bcrypt.compare(pin, data.pin_hash)
-  return { isValid, error: null }
+/** Creates the PIN. The database hashes it; the browser never sees a hash. */
+export async function setupPin(pin: string): Promise<{ error: string | null; exists?: boolean }> {
+  const res = await fetch("/api/pin/setup", { method: "POST", headers: await authHeaders(), body: JSON.stringify({ pin }) })
+  if (res.ok) return { error: null }
+  const body = await res.json().catch(() => ({}))
+  return { error: body.error ?? "Could not save the PIN. Try again.", exists: body.error === "pin_exists" }
 }
 
-export async function hasPinSetup(userId: string) {
-  const { data, error } = await supabase.from("user_pins").select("id").eq("user_id", userId).single()
+export type PinCheck =
+  | { status: "ok" }
+  | { status: "wrong"; attempts_left: number }
+  | { status: "locked"; locked_until: string }
+  | { status: "no_pin" | "invalid" | "error" }
 
-  return { hasPin: !!data && !error, error }
+/** Checks the PIN on the server (5 tries, then a 15-minute lock) and unlocks the vault if right. */
+export async function verifyPin(pin: string): Promise<PinCheck> {
+  const res = await fetch("/api/pin/verify", { method: "POST", headers: await authHeaders(), body: JSON.stringify({ pin }) })
+  return (await res.json().catch(() => ({ status: "error" }))) as PinCheck
+}
+
+export async function hasPinSetup(): Promise<{ hasPin: boolean; error: unknown }> {
+  const { data, error } = await supabase.rpc("has_pin")
+  return { hasPin: data === true, error }
+}
+
+/** Signs out and locks the vault (clears the PIN cookie). */
+export async function signOutAndLock() {
+  await fetch("/api/pin/session", { method: "DELETE" }).catch(() => {})
+  return signOut()
 }
