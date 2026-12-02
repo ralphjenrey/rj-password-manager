@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Plus, Search, Eye, EyeOff, Copy, LogOut, Pencil, Trash2, MoreHorizontal, Check, ExternalLink, FolderInput } from "lucide-react"
-import { authHeaders, signOutAndLock } from "@/lib/auth"
+import { signOutAndLock } from "@/lib/auth"
+import { openLogin, sealLogin } from "@/lib/vault/items"
+import { IDLE_LOCK_MS, getVaultKey, lockVaultKey } from "@/lib/vault/session"
 import { supabase } from "@/lib/supabase"
 import { BrandLogo } from "@/components/brand"
+import { ExtensionButton } from "@/components/extension-button"
 import { cn } from "@/lib/utils"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
@@ -132,8 +135,7 @@ export default function DashboardPage() {
         }
 
         setUser(user)
-        await loadData(user.id)
-        setLoading(false)
+        if (await loadData(user.id)) setLoading(false)
       } catch (error) {
         console.error("Error checking user:", error)
         router.push("/auth/login")
@@ -144,35 +146,81 @@ export default function DashboardPage() {
 
   const [loadError, setLoadError] = useState("")
 
-  // groups hold nothing secret and load straight from Supabase; logins come decrypted from
-  // the server, which only answers once the PIN has been entered in this browser
+  // lock after 15 minutes without a key press, click or scroll
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const lock = () => {
+      lockVaultKey()
+      router.replace("/auth/unlock")
+    }
+    const reset = () => {
+      clearTimeout(timer)
+      timer = setTimeout(lock, IDLE_LOCK_MS)
+    }
+    const events = ["keydown", "pointerdown", "scroll", "visibilitychange"] as const
+    events.forEach((e) => window.addEventListener(e, reset, { passive: true }))
+    reset()
+    return () => {
+      clearTimeout(timer)
+      events.forEach((e) => window.removeEventListener(e, reset))
+    }
+  }, [router])
+
+  // Logins are stored encrypted with the vault key and decrypted here, in the browser.
+  // Returns false (and leaves the page) when the vault is locked.
   const loadData = async (userId: string) => {
-    const [{ data: groupsData }, res] = await Promise.all([
-      supabase.from("groups").select("*").eq("user_id", userId).order("name"),
-      fetch("/api/vault", { headers: await authHeaders(), cache: "no-store" }),
-    ])
-    setGroups(groupsData || [])
-
-    if (res.status === 403 || res.status === 401) {
-      router.push(res.status === 403 ? "/auth/pin-verify" : "/auth/login")
-      return
-    }
-    if (!res.ok) {
-      setLoadError("Your logins could not be loaded. Reload the page to try again.")
-      return
-    }
-    setLoadError("")
-    setPasswords(await res.json())
-  }
-
-  // saves a login through the server, which encrypts it; returns false if it failed
-  const saveLogin = async (method: "POST" | "PATCH", path: string) => {
-    const res = await fetch(path, { method, headers: await authHeaders(), body: JSON.stringify(passwordForm) })
-    if (res.status === 403) {
-      router.push("/auth/pin-verify")
+    const key = getVaultKey(userId)
+    if (!key) {
+      router.replace("/auth/unlock")
       return false
     }
-    return res.ok
+
+    const [{ data: groupsData }, { data: rows, error }] = await Promise.all([
+      supabase.from("groups").select("*").eq("user_id", userId).order("name"),
+      supabase.from("passwords").select("*, groups ( id, name, description )").eq("user_id", userId),
+    ])
+    setGroups(groupsData || [])
+    if (error) {
+      setLoadError("Your logins could not be loaded. Reload the page to try again.")
+      return true
+    }
+
+    let unreadable = 0
+    const opened = await Promise.all(
+      (rows ?? []).map(async (row) => {
+        try {
+          return (await openLogin(key, userId, row)) as Password
+        } catch {
+          unreadable++
+          return null
+        }
+      }),
+    )
+    setPasswords(opened.filter((p): p is Password => p !== null).sort((a, b) => a.title.localeCompare(b.title)))
+    setLoadError(unreadable ? `${unreadable} ${unreadable === 1 ? "login" : "logins"} could not be decrypted and ${unreadable === 1 ? "is" : "are"} hidden.` : "")
+    return true
+  }
+
+  // encrypts the form in the browser and saves it; returns false if it failed
+  const saveLogin = async (rowId: string, isNew: boolean) => {
+    const key = getVaultKey(user.id)
+    if (!key) {
+      router.replace("/auth/unlock")
+      return false
+    }
+    const sealed = await sealLogin(key, user.id, rowId, {
+      title: passwordForm.title,
+      username: passwordForm.username || null,
+      password: passwordForm.password,
+      url: passwordForm.url || null,
+      notes: passwordForm.notes || null,
+    })
+    const group_id = passwordForm.group_id && passwordForm.group_id !== "none" ? passwordForm.group_id : null
+    const { error } = isNew
+      ? await supabase.from("passwords").insert({ id: rowId, user_id: user.id, group_id, ...sealed })
+      : await supabase.from("passwords").update({ group_id, ...sealed }).eq("id", rowId).eq("user_id", user.id)
+    if (error) console.error("Saving a login failed:", error.message)
+    return !error
   }
 
   const handleSignOut = async () => {
@@ -183,7 +231,7 @@ export default function DashboardPage() {
   const addPassword = async () => {
     if (!passwordForm.title || !passwordForm.password) return
 
-    const ok = await saveLogin("POST", "/api/vault")
+    const ok = await saveLogin(crypto.randomUUID(), true)
 
     if (ok) {
       setIsAddPasswordOpen(false)
@@ -226,7 +274,7 @@ export default function DashboardPage() {
   const updatePassword = async () => {
     if (!editingPassword || !passwordForm.title || !passwordForm.password) return
 
-    const ok = await saveLogin("PATCH", `/api/vault/${editingPassword.id}`)
+    const ok = await saveLogin(editingPassword.id, false)
 
     if (ok) {
       setIsEditPasswordOpen(false)
@@ -452,15 +500,20 @@ export default function DashboardPage() {
           </Field>
           {p.url && (
             <Field label="Web address">
-              <a
-                href={p.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-w-0 items-center gap-1.5 truncate text-[14px] text-primary underline-offset-4 hover:underline"
-              >
-                <span className="truncate">{p.url.replace(/^https?:\/\//, "")}</span>
-                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-              </a>
+              {/^https?:\/\//i.test(p.url) ? (
+                <a
+                  href={p.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-w-0 items-center gap-1.5 truncate text-[14px] text-primary underline-offset-4 hover:underline"
+                >
+                  <span className="truncate">{p.url.replace(/^https?:\/\//i, "")}</span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                </a>
+              ) : (
+                // not a web link (e.g. "javascript:"): shown as text, never clickable
+                <span className="min-w-0 truncate text-[14px]">{p.url}</span>
+              )}
             </Field>
           )}
           {p.notes && (
@@ -503,7 +556,8 @@ export default function DashboardPage() {
         <div className="mx-auto flex h-[72px] w-full max-w-[1280px] items-center justify-between gap-4 px-6 lg:px-10">
           <BrandLogo href="/dashboard" />
           <div className="flex min-w-0 items-center gap-4">
-            <span className="hidden truncate text-sm text-muted-foreground sm:inline">{user?.email}</span>
+            <span className="hidden truncate text-sm text-muted-foreground lg:inline">{user?.email}</span>
+            <ExtensionButton />
             <Button variant="outline" onClick={handleSignOut}>
               <LogOut />
               Sign out

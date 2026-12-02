@@ -1,4 +1,5 @@
 import { supabase } from "./supabase"
+import { lockVaultKey } from "./vault/session"
 
 export async function signUp(email: string, password: string) {
   const { data, error } = await supabase.auth.signUp({
@@ -72,8 +73,10 @@ export async function hasPinSetup(): Promise<{ hasPin: boolean; error: unknown }
   return { hasPin: data === true, error }
 }
 
-/** Signs out and locks the vault (clears the PIN cookie). */
+/** Signs out and locks the vault: forgets the vault key, asks for the PIN again, clears the PIN cookie. */
 export async function signOutAndLock() {
+  lockVaultKey()
+  await supabase.rpc("lock_vault")
   await fetch("/api/pin/session", { method: "DELETE" }).catch(() => {})
   return signOut()
 }

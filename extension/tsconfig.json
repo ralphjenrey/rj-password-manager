@@ -1,0 +1,9 @@
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "strict": true
+  },
+  "include": [".wxt/wxt.d.ts", "**/*.ts", "**/*.tsx", "../lib/vault/crypto.ts"],
+  "exclude": ["node_modules", ".output"]
+}

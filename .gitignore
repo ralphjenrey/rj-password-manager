@@ -34,3 +34,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+.taste-skill/
+
+# taste-skill build state, shots and Chrome profile
+/.taste-skill/
+
+# browser extension build output and local settings
+extension/node_modules
+extension/.output
+extension/.wxt
+extension/.env

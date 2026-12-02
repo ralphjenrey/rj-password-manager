@@ -10,9 +10,9 @@ export async function middleware(req: NextRequest) {
     return NextResponse.rewrite(new URL("/home.html", req.url))
   }
 
-  // The vault page needs the PIN cookie. The data itself is guarded again in /api/vault,
-  // which also checks the cookie was issued to the signed-in user.
-  if (req.nextUrl.pathname.startsWith("/dashboard")) {
+  // The vault and the unlock page need the PIN cookie. The database checks the PIN again before
+  // it hands out the wrapped vault key, and the master password is needed to decrypt anything.
+  if (req.nextUrl.pathname.startsWith("/dashboard") || req.nextUrl.pathname === "/auth/unlock") {
     const userId = await readPinSession(req.cookies.get(PIN_COOKIE)?.value).catch(() => null)
     if (!userId) {
       return NextResponse.redirect(new URL("/auth/pin-verify", req.url))

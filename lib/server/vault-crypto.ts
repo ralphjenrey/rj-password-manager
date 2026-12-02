@@ -1,14 +1,12 @@
 import "server-only"
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto"
+import { createDecipheriv, hkdfSync } from "node:crypto"
 
 /**
- * Field encryption for the vault, run on the server only.
+ * READ-ONLY, for the one-time move to the zero-knowledge vault (see app/api/vault/legacy).
  *
- * AES-256-GCM with a key derived from ENCRYPTION_KEY, a random 12-byte IV per value, and the
- * owner's user id as associated data, so a value copied into another user's row will not decrypt.
- * Stored form: `rjv1:<iv base64>:<ciphertext+tag base64>`.
- *
- * IMPORTANT: if ENCRYPTION_KEY is lost or changed, every stored password becomes unreadable.
+ * Reads the two older server-readable formats: `rjv1:` (AES-256-GCM under ENCRYPTION_KEY, used
+ * briefly before the master password) and `enc:` (the original XOR scheme). New values are
+ * encrypted in the browser with the vault key and never pass through here.
  */
 
 const PREFIX = "rjv1:"
@@ -27,14 +25,6 @@ function key(): Buffer {
   }
   cachedKey = Buffer.from(hkdfSync("sha256", secret, "rj-passwords", "vault-aes-256-gcm", 32))
   return cachedKey
-}
-
-export function encryptField(plain: string, userId: string): string {
-  const iv = randomBytes(12)
-  const cipher = createCipheriv("aes-256-gcm", key(), iv)
-  cipher.setAAD(Buffer.from(userId, "utf8"))
-  const ct = Buffer.concat([cipher.update(plain, "utf8"), cipher.final(), cipher.getAuthTag()])
-  return `${PREFIX}${iv.toString("base64")}:${ct.toString("base64")}`
 }
 
 /** `legacy` is true when the stored value was not in the current format and should be re-saved. */

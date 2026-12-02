@@ -75,7 +75,7 @@ export default function PinVerifyPage() {
       return
     }
 
-    router.push("/dashboard")
+    router.push("/auth/unlock")
     setLoading(false)
   }
 

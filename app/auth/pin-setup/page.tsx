@@ -78,7 +78,7 @@ export default function PinSetupPage() {
       return
     }
 
-    router.push("/dashboard")
+    router.push("/auth/unlock")
     setLoading(false)
   }
 
@@ -92,7 +92,7 @@ export default function PinSetupPage() {
 
   return (
     <AuthShell
-      step="Step 2 of 2"
+      step="Step 2 of 3"
       title={step === 1 ? "Create a 6-digit PIN" : "Type the PIN again"}
       description={step === 1 ? "You type it after every sign-in, before the vault opens. There is no reset yet, so keep it safe." : "This makes sure the PIN is the one you meant."}
     >

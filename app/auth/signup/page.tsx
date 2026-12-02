@@ -66,9 +66,9 @@ export default function SignUpPage() {
 
   return (
     <AuthShell
-      step="Step 1 of 2"
+      step="Step 1 of 3"
       title="Start your vault"
-      description="Sign up with email or Google. Next you set a 6-digit PIN."
+      description="Sign up with email or Google. Then you set a 6-digit PIN and a master password."
     >
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
