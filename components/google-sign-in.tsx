@@ -21,9 +21,11 @@ export function GoogleSignIn({ mode = "signin", className }: GoogleSignInProps) 
       setLoading(true)
       setError("")
 
-      const { data, error } = await supabase.auth.signInWithOAuth({
+      const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-      
+        // must be listed under Supabase → Authentication → URL Configuration → Redirect URLs;
+        // if it is not, Supabase falls back to the Site URL and the landing page forwards here
+        options: { redirectTo: `${window.location.origin}/auth/callback` },
       })
 
       if (error) {

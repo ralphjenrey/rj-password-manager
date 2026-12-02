@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script>try{if(Object.keys(localStorage).some(k=>/^sb-.+-auth-token$/.test(k)))location.replace("/dashboard")}catch(e){}</script>
+<script>try{var h=location.hash,q=location.search;if(/(^#|&)(access_token|error)=/.test(h)||/[?&](code|error)=/.test(q))location.replace("/auth/callback"+q+h);else if(Object.keys(localStorage).some(k=>/^sb-.+-auth-token$/.test(k)))location.replace("/dashboard")}catch(e){}</script>
 <title>RJ Passwords: a password manager for work and home</title>
 <meta name="description" content="Keep each login in a group, find it by name and copy it in one click, with a 6-digit PIN after every sign-in.">
 <meta property="og:type" content="website">
