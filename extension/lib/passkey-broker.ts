@@ -36,7 +36,8 @@ const REQ = (id: string) => `pk:${id}`
 const COND = (tabId: number) => `pkc:${tabId}`
 const REQUEST_MS = 5 * 60 * 1000
 
-const fallback = { fallback: true }
+const fallback = { fallback: true, reason: "chosen in RJ Passwords: use another option" }
+const handBack = (reason: string) => ({ fallback: true, reason })
 const notAllowed = { error: "NotAllowedError", message: "The operation either timed out or was not allowed." }
 
 // ---------- the unlocked vault ----------
@@ -70,11 +71,11 @@ function topFrameOrigin(s: Sender): string | null {
 
 export async function onCreate(s: Sender, requestId: string, payload: CreatePayload) {
   const origin = topFrameOrigin(s)
-  if (!origin || typeof requestId !== "string" || !payload?.challenge) return fallback
+  if (!origin || typeof requestId !== "string" || !payload?.challenge) return handBack("not the page's main frame")
   const rpId = (payload.rp?.id || new URL(origin).hostname).toLowerCase()
   if (!rpIdAllowed(origin, rpId)) return { error: "SecurityError", message: "This site may not create a passkey for that domain." }
   // only ES256 here; anything else goes to the browser's own passkeys
-  if (!payload.pubKeyCredParams?.some((p) => p.type === "public-key" && p.alg === -7)) return fallback
+  if (!payload.pubKeyCredParams?.some((p) => p.type === "public-key" && p.alg === -7)) return handBack("the site does not accept ES256 keys")
 
   await openWindow({ kind: "create", tabId: s.tab!.id!, origin, rpId, payload, windowId: null, at: Date.now() }, requestId)
   return { pending: true }
@@ -82,7 +83,7 @@ export async function onCreate(s: Sender, requestId: string, payload: CreatePayl
 
 export async function onGet(s: Sender, requestId: string, payload: GetPayload) {
   const origin = topFrameOrigin(s)
-  if (!origin || typeof requestId !== "string" || !payload?.challenge) return fallback
+  if (!origin || typeof requestId !== "string" || !payload?.challenge) return handBack("not the page's main frame")
   const rpId = (payload.rpId || new URL(origin).hostname).toLowerCase()
   if (!rpIdAllowed(origin, rpId)) return { error: "SecurityError", message: "This site may not use passkeys for that domain." }
 
@@ -96,9 +97,11 @@ export async function onGet(s: Sender, requestId: string, payload: GetPayload) {
   // A sign-in button: ask only if there is, or may be, a passkey for this site here.
   const v = await unlocked()
   if (v) {
-    if (forRp(await listPasskeys(v.userId, v.key), rpId, payload.allowCredentials).length === 0) return fallback
-  } else if (!(await currentUser()) || !(await mightHavePasskey(rpId))) {
-    return fallback
+    if (forRp(await listPasskeys(v.userId, v.key), rpId, payload.allowCredentials).length === 0) return handBack("no RJ Passwords passkey for this site")
+  } else if (!(await currentUser())) {
+    return handBack("not signed in to RJ Passwords")
+  } else if (!(await mightHavePasskey(rpId))) {
+    return handBack("vault locked and no RJ Passwords passkey known for this site")
   }
   await openWindow({ kind: "get", tabId: s.tab!.id!, origin, rpId, payload, windowId: null, at: Date.now() }, requestId)
   return { pending: true }

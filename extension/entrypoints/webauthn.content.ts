@@ -16,6 +16,7 @@ export default defineContentScript({
     const PKC = window.PublicKeyCredential
     if (!creds || !PKC || !window.isSecureContext) return
 
+    const log = (...a: unknown[]) => console.info("%c[RJ Passwords]", "color:#1c4fd8;font-weight:600", ...a)
     const nativeCreate = creds.create.bind(creds)
     const nativeGet = creds.get.bind(creds)
     const TAG = "__rjPasskeys"
@@ -134,8 +135,12 @@ export default defineContentScript({
       } catch {
         return nativeCreate(options)
       }
+      log("passkey create request for", payload.rp.id ?? location.hostname)
       const r = await ask("create", payload, options?.signal)
-      if (!r || r.fallback) return nativeCreate(options)
+      if (!r || r.fallback) {
+        log("handing the request to the browser:", r?.reason ?? "no answer from the extension")
+        return nativeCreate(options)
+      }
       if (r.error) throw fail(r)
       return credential(r, attestationResponse(r), "create")
     }
@@ -155,11 +160,17 @@ export default defineContentScript({
       } catch {
         return nativeGet(options)
       }
+      if (payload.mediation !== "conditional") log("passkey sign-in request for", payload.rpId ?? location.hostname)
       const r = await ask("get", payload, options?.signal)
-      if (!r || r.fallback) return nativeGet(options)
+      if (!r || r.fallback) {
+        log("handing the request to the browser:", r?.reason ?? "no answer from the extension")
+        return nativeGet(options)
+      }
       if (r.error) throw fail(r)
       return credential(r, assertionResponse(r), "get")
     }
+
+    log("passkeys handled by RJ Passwords on this page")
 
     // Sites offer "create a passkey" and passkey autofill only when these say yes.
     const yes = async () => true

@@ -1,5 +1,5 @@
 import { APP_URL, supabase } from "@/lib/supabase"
-import { type Login, loadLogins, loadUnlockedKey, lockIfIdle, lockVault } from "@/lib/vault"
+import { type Login, addSaved, loadLogins, loadUnlockedKey, lockIfIdle, lockVault, probablySaved } from "@/lib/vault"
 import { fillablePage, hostOf, sameSite, siteOf } from "@/lib/domains"
 import type { FromContent, FromExtensionPage, MenuList, SaveInfo, ToContent } from "@/lib/messages"
 import type { Browser } from "wxt/browser"
@@ -288,6 +288,10 @@ async function capture(s: Sender, username: string | null, password: string) {
   if (v) {
     const same = loginsFor(await logins(v.userId, v.key), host).find((l) => (l.username ?? null) === name && l.password === password)
     if (same) return { ok: true }
+  } else if (await probablySaved(await passkeys.currentUser(), host, name)) {
+    // locked: this login is already in the vault, so don't ask again (a changed password is
+    // offered as an update next time the sign-in happens with the vault unlocked)
+    return { ok: true }
   }
 
   const pending: Pending = { host, origin, username: name, password, at: Date.now(), shown: false, token: null }
@@ -357,6 +361,7 @@ async function saveConfirm(s: Sender, token: string) {
     if (error) return { ok: false, reason: "failed" }
   }
   cache = null
+  await addSaved(v.userId, p.host, p.username)
   await browser.storage.session.remove([`save:${tabId}`, `user:${tabId}`])
   await browser.tabs.sendMessage(tabId, { type: "close-save-bar" } satisfies ToContent, { frameId: 0 }).catch(() => {})
   return { ok: true, updated: !!existing }

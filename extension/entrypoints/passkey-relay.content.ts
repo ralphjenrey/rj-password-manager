@@ -32,11 +32,12 @@ export default defineContentScript({
       let r: any
       try {
         r = await browser.runtime.sendMessage({ type: m.kind === "create" ? "passkey-create" : "passkey-get", requestId: m.id, payload: m.payload })
-      } catch {
-        r = { fallback: true } // the extension was updated or is unavailable: let the browser handle it
+      } catch (e) {
+        // the extension was reloaded since this tab opened, or is unavailable: let the browser handle it
+        r = { fallback: true, reason: `extension not reachable (${e instanceof Error ? e.message : "error"}). Reload this page.` }
       }
       if (r?.pending) pending.add(m.id)
-      else reply(m.id, r ?? { fallback: true })
+      else reply(m.id, r ?? { fallback: true, reason: "the extension sent no answer" })
     })
 
     browser.runtime.onMessage.addListener((m: ToContent) => {

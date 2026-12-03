@@ -1,4 +1,5 @@
 import { supabase } from "./supabase"
+import { hostOf, siteOf } from "./domains"
 import { fromB64, fromMasterPassword, importVaultKey, isSealed, open, toB64, unwrapVaultKey } from "../../lib/vault/crypto"
 
 /**
@@ -150,5 +151,46 @@ export async function loadLogins(userId: string, key: CryptoKey): Promise<{ logi
     }
   }
   logins.sort((a, b) => a.title.localeCompare(b.title))
+  await rememberSaved(userId, logins).catch(() => {})
   return { logins, unreadable }
+}
+
+// ---------- which logins exist, for while the vault is locked ----------
+// Locked, the extension cannot read the vault, so without this it would offer to save every
+// sign-in again. It keeps short hashes of "site" and "site|username", never passwords, refreshed
+// on every unlocked read and kept per user.
+
+const savedHash = async (site: string, username?: string | null) => {
+  const text = username == null ? `rj-saved-site|${site}` : `rj-saved-login|${site}|${username.toLowerCase()}`
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))
+  return [...d.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("")
+}
+
+type SavedIndex = { userId: string; hashes: string[] }
+const readSaved = async () => (await browser.storage.local.get("savedLogins")).savedLogins as SavedIndex | undefined
+
+async function rememberSaved(userId: string, all: Login[]) {
+  const hashes = new Set<string>()
+  for (const l of all) {
+    const h = hostOf(l.url)
+    if (!h) continue
+    hashes.add(await savedHash(siteOf(h)))
+    hashes.add(await savedHash(siteOf(h), l.username ?? ""))
+  }
+  await browser.storage.local.set({ savedLogins: { userId, hashes: [...hashes] } satisfies SavedIndex })
+}
+
+export async function addSaved(userId: string, host: string, username: string | null) {
+  const cur = await readSaved()
+  const hashes = new Set(cur?.userId === userId ? cur.hashes : [])
+  hashes.add(await savedHash(siteOf(host)))
+  hashes.add(await savedHash(siteOf(host), username ?? ""))
+  await browser.storage.local.set({ savedLogins: { userId, hashes: [...hashes] } satisfies SavedIndex })
+}
+
+/** Locked vault: is a login for this site (and username, when known) already saved? */
+export async function probablySaved(userId: string | null, host: string, username: string | null): Promise<boolean> {
+  const cur = await readSaved()
+  if (!userId || cur?.userId !== userId) return false
+  return cur.hashes.includes(await savedHash(siteOf(host), username))
 }
