@@ -6,6 +6,17 @@ are saved, so the server only ever holds ciphertext.
 
 [Releases](../../releases) · [Changelog](CHANGELOG.md) · [Extension docs](extension/README.md)
 
+![RJ Passwords landing page](docs/screenshots/landing.png)
+
+## Screenshots
+
+| Sign in | Start your vault |
+|---|---|
+| ![Sign-in page with email, password and Google sign-in](docs/screenshots/sign-in.png) | ![Sign-up page, step 1 of 3: email and password](docs/screenshots/sign-up.png) |
+
+After signing up you set a 6-digit PIN (step 2) and a master password (step 3), and save the
+recovery key that is shown once.
+
 ## Features
 
 - **Zero-knowledge vault.** Every field is encrypted in the browser with AES-256-GCM under a random
