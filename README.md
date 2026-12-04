@@ -1,169 +1,160 @@
-# Password Manager
+# RJ Passwords
 
-A secure password manager built with Next.js, Supabase, and 2FA PIN authentication.
+A zero-knowledge password manager: a Next.js web app and a browser extension (Chrome, Edge,
+Firefox) that fills passwords and stores passkeys. Logins are encrypted in the browser before they
+are saved, so the server only ever holds ciphertext.
+
+[Releases](../../releases) · [Changelog](CHANGELOG.md) · [Extension docs](extension/README.md)
 
 ## Features
 
-- 🔐 Secure authentication with Supabase
-- 📱 6-digit PIN for two-factor authentication
-- 🏢 Organize passwords by company/groups
-- 🔍 Search and filter functionality
-- 📋 Copy passwords to clipboard
-- 👁️ Toggle password visibility
-- 🔒 Row Level Security (RLS) for data protection
+- **Zero-knowledge vault.** Every field is encrypted in the browser with AES-256-GCM under a random
+  vault key. That key is stored only in wrapped form: under your master password
+  (PBKDF2-SHA256, 600,000 iterations) and under a one-time recovery key.
+- **PIN step, checked by the database.** 5 tries, then a 15-minute lock. The vault key is only
+  handed out while the PIN step is open.
+- **Browser extension.** Fills logins from a field icon or the popup, offers to save new sign-ins,
+  and creates and uses passkeys (for example for a Google account), Bitwarden-style.
+- **Groups, search, copy and reveal** in the web app, with a 15-minute idle lock.
+- Email or Google sign-in through Supabase Auth, with row-level security on every table.
 
-## Setup Instructions
+## How the security works
 
-### 1. Clone and Install
+| Layer | What protects it |
+|---|---|
+| Logins and passkeys | Encrypted in the browser (`lib/vault/crypto.ts`). The server and database cannot read them. |
+| Vault key | Wrapped by the master password and by the recovery key. Released by `get_vault_key` only after the PIN step. |
+| PIN | Bcrypt hash in the database; checked by `verify_pin` with attempt limits. Never readable by the browser. |
+| PIN session | 8-hour, HMAC-signed `vault_pin` cookie (`ENCRYPTION_KEY`), checked by the middleware. |
+| Data access | Supabase row-level security: each user reads only their own rows. |
+| Pages | CSP, HSTS, `X-Frame-Options` and related headers (`next.config.mjs`). |
 
-\`\`\`bash
-git clone <your-repo-url>
-cd password-manager
-npm install
-\`\`\`
+Forget the master password **and** lose the recovery key and the vault cannot be opened, by you or
+by anyone running the server. That is the point of zero-knowledge.
 
-### 2. Environment Configuration
+## Set up
 
-1. Copy the example environment file:
-   \`\`\`bash
-   cp .env.example .env.local
-   \`\`\`
+Requires Node.js 20+ and pnpm (via Corepack: `corepack enable`).
 
-2. Update `.env.local` with your Supabase credentials:
-   - Go to [Supabase Dashboard](https://supabase.com/dashboard)
-   - Create a new project or select existing one
-   - Navigate to Settings → API
-   - Copy your Project URL and anon key
+### 1. Install
 
-### 3. Database Setup
+```bash
+git clone https://github.com/ralphjenrey/rj-password-manager.git
+cd rj-password-manager
+pnpm install
+```
 
-1. In your Supabase dashboard, go to SQL Editor
-2. Run the scripts in this order:
-   - `scripts/01-create-tables.sql` - Creates the database schema
-   - `scripts/02-seed-data.sql` - Optional seed data
+### 2. Environment
 
-### 4. Run the Application
+```bash
+cp .env.example .env
+```
 
-\`\`\`bash
-npm run dev
-\`\`\`
+| Variable | Required | What it is |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | ✅ | Supabase → Project Settings → API |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✅ | Supabase → Project Settings → API (the **anon** key) |
+| `ENCRYPTION_KEY` | ✅ | Server only, 32+ characters: `openssl rand -base64 32` |
+| `NEXT_PUBLIC_EXTENSION_CHROME_URL` / `_EDGE_URL` / `_FIREFOX_URL` | – | Store pages for the "Get the extension" button; hidden when unset |
 
-Visit `http://localhost:3000` to start using the password manager.
+Never put the Supabase service role key or the Google client secret in this app's environment.
 
-## Environment Variables Reference
+### 3. Database
 
-| Variable | Description | Required | Where to Find |
-|----------|-------------|----------|---------------|
-| `NEXT_PUBLIC_SUPABASE_URL` | Your Supabase project URL | ✅ | Supabase Dashboard → Settings → API |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public anon key for client-side | ✅ | Supabase Dashboard → Settings → API |
-| `ENCRYPTION_KEY` | Server-only, 32+ characters: signs the PIN cookie and reads not-yet-moved older logins | ✅ | `openssl rand -base64 32` |
-| `NEXT_PUBLIC_EXTENSION_CHROME_URL` / `_EDGE_URL` / `_FIREFOX_URL` | Store pages for the "Get the extension" button (hidden when unset) | ❌ | After publishing |
+In the Supabase SQL editor, run the scripts in `scripts/` in order:
 
-Never put the Supabase service role key or the Google client secret in this app's environment:
-the app does not use them, and the Google secret belongs only in Supabase's Google provider settings.
+| Script | Adds |
+|---|---|
+| `01-create-tables.sql` | Tables and row-level security |
+| `02-seed-data.sql` | Optional reference data |
+| `03-update-auth-callback.sql` | Policies for Google sign-in users |
+| `04-secure-pin.sql` | PIN functions with attempt limits |
+| `05-zero-knowledge-vault.sql` | Wrapped vault keys and the PIN-gated key release |
+| `06-passkeys.sql` | The encrypted passkeys table |
 
-### Google OAuth Setup (Optional)
+### 4. Google sign-in (optional)
 
-To enable Google Sign-In:
+1. Google Cloud Console → Credentials → OAuth client ID (Web application).
+2. Authorized redirect URI: `https://YOUR-PROJECT.supabase.co/auth/v1/callback`.
+3. Supabase → Authentication → Providers → Google: paste the client ID and secret.
+4. Supabase → Authentication → URL Configuration → Redirect URLs: add
+   `http://localhost:3000/auth/callback` and `https://your-domain/auth/callback`.
+   For the extension, also add its address (see [extension/README.md](extension/README.md)).
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create a new project or select existing one
-3. Enable the Google+ API
-4. Go to Credentials → Create Credentials → OAuth 2.0 Client IDs
-5. Set authorized redirect URIs:
-   - `http://localhost:3000/auth/callback` (development)
-   - `https://yourdomain.com/auth/callback` (production)
-6. Keep the Client ID and Client Secret for the next step (not in `.env`)
-7. In Supabase Dashboard → Authentication → Providers → Google:
-   - Enable Google provider
-   - Add your Client ID and Client Secret
-   - Save configuration
+### 5. Run
 
-## Security Features
+```bash
+pnpm dev
+```
 
-- **Row Level Security (RLS)**: Users can only access their own data
-- **PIN-based 2FA**: Additional security layer with 6-digit PIN
-- **Encrypted PIN Storage**: PINs are hashed using bcrypt
-- **Session Management**: Secure authentication flow with Supabase Auth
+Open http://localhost:3000, create an account, set a PIN, then a master password. Save the
+recovery key shown once.
 
-## Database Schema
+## Browser extension
 
-### Tables
+Lives in [`extension/`](extension/) (WXT, Manifest V3). Build it yourself:
 
-- **`groups`** - Organize passwords by company/category
-- **`passwords`** - Store password entries with encryption
-- **`user_pins`** - Store hashed PINs for 2FA
+```bash
+cd extension
+cp .env.example .env      # same Supabase URL and anon key as the web app
+pnpm install --ignore-workspace
+pnpm build                # → .output/chrome-mv3, load it from chrome://extensions
+```
 
-### Relationships
+Or download a ready-built zip from [Releases](../../releases). Details, Firefox and Edge:
+[extension/README.md](extension/README.md).
 
-- Users can have multiple groups
-- Groups can contain multiple passwords
-- Each user has one PIN for 2FA
+## Deploy
 
-## Development
+On Vercel: import the repository, add the three required variables, deploy. Run the SQL scripts
+on the production Supabase project first, and add the production `/auth/callback` address to
+Supabase's Redirect URLs.
 
-### Project Structure
+### Rotating `ENCRYPTION_KEY`
 
-\`\`\`
-├── app/
-│   ├── auth/           # Authentication pages
-│   ├── dashboard/      # Main application
-│   └── setup/          # Configuration setup
-├── lib/
-│   ├── auth.ts         # Authentication utilities
-│   └── supabase.ts     # Supabase client configuration
-├── scripts/            # Database setup scripts
-└── components/ui/      # Reusable UI components
-\`\`\`
+Your logins do not depend on it. Changing it ends every PIN session once (users enter their PIN
+again). Logins saved before the zero-knowledge upgrade are moved on their owner's first unlock and
+need the key until then; check that this returns no rows before rotating:
 
-### Adding New Features
+```sql
+select user_id, count(*) from passwords where title not like 'zk1:%' group by user_id;
+```
 
-1. Database changes: Add migration scripts to `scripts/`
-2. Authentication: Extend `lib/auth.ts`
-3. UI Components: Add to `components/ui/`
-4. Pages: Add to appropriate `app/` directory
+## Releases and versioning
 
-## Deployment
+Versions follow [Semantic Versioning](https://semver.org). The web app and the extension share one
+version number, and every release is listed in [CHANGELOG.md](CHANGELOG.md).
 
-### Vercel (Recommended)
+To cut a release:
 
-1. Push your code to GitHub
-2. Connect your repository to Vercel
-3. Add environment variables in Vercel dashboard
-4. Deploy automatically
+1. Move the changes under `## [Unreleased]` in `CHANGELOG.md` to a new `## [x.y.z] - YYYY-MM-DD`
+   section.
+2. Run `pnpm release x.y.z`. It sets the version in both `package.json` files, commits and tags
+   `vx.y.z`.
+3. Run `git push --follow-tags`. GitHub Actions builds the Chrome, Edge and Firefox zips and
+   publishes the GitHub release with that changelog section.
 
-### Other Platforms
+The release build needs two repository secrets, `WXT_SUPABASE_URL` and `WXT_SUPABASE_ANON_KEY`, and
+optionally the variable `WXT_APP_URL` (Settings → Secrets and variables → Actions).
 
-Ensure your deployment platform supports:
-- Node.js 18+
-- Environment variables
-- Static file serving
+## Project structure
 
-## Troubleshooting
+```
+app/                 Next.js routes: auth (login, signup, PIN, unlock), dashboard, API
+components/          UI, including the shared auth layout and extension button
+lib/vault/           Zero-knowledge crypto, in-memory key, login sealing
+lib/server/          Server-only helpers (request user, legacy decryption)
+middleware.ts        Landing page rewrite and the PIN session check
+public/home.html     The landing page
+scripts/             SQL, run in order
+extension/           The browser extension
+```
 
-### Common Issues
+## Reporting a security issue
 
-1. **"supabaseUrl is required" error**
-   - Check your `.env.local` file exists
-   - Verify environment variables are set correctly
-   - Restart your development server
-
-2. **Database connection issues**
-   - Ensure you've run the setup scripts
-   - Check your Supabase project is active
-   - Verify RLS policies are enabled
-
-3. **Authentication not working**
-   - Check your Supabase Auth settings
-   - Verify email templates are configured
-   - Ensure redirect URLs are set correctly
-
-### Getting Help
-
-- Check the [Supabase Documentation](https://supabase.com/docs)
-- Review the setup page at `/setup` for configuration status
-- Open an issue in this repository
+Please do not open a public issue. Email the maintainer through the address on their GitHub
+profile, with steps to reproduce.
 
 ## License
 
-MIT License - see LICENSE file for details
+No license has been chosen yet, so all rights are reserved by the author.

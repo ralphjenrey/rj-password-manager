@@ -1,0 +1,83 @@
+# Builds the extension for Chrome, Edge and Firefox and publishes a GitHub release when a version
+# tag is pushed (pnpm release x.y.z && git push --follow-tags).
+#
+# Needs repository secrets WXT_SUPABASE_URL and WXT_SUPABASE_ANON_KEY (the same public values the
+# web app sends to browsers) and optionally the variable WXT_APP_URL.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enable pnpm
+        run: corepack enable
+
+      - name: Check the tag matches both package versions
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          app=$(node -p "require('./package.json').version")
+          ext=$(node -p "require('./extension/package.json').version")
+          if [ "$tag" != "$app" ] || [ "$tag" != "$ext" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, package.json $app, extension/package.json $ext"
+            exit 1
+          fi
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[^]]+\]: / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "::error::no CHANGELOG.md section for $v"; exit 1; fi
+
+      - name: Install extension dependencies
+        working-directory: extension
+        env:
+          WXT_SUPABASE_URL: ${{ secrets.WXT_SUPABASE_URL }}
+          WXT_SUPABASE_ANON_KEY: ${{ secrets.WXT_SUPABASE_ANON_KEY }}
+          WXT_APP_URL: ${{ vars.WXT_APP_URL }}
+        run: pnpm install --frozen-lockfile --ignore-workspace
+
+      - name: Type-check and build the zips
+        working-directory: extension
+        env:
+          WXT_SUPABASE_URL: ${{ secrets.WXT_SUPABASE_URL }}
+          WXT_SUPABASE_ANON_KEY: ${{ secrets.WXT_SUPABASE_ANON_KEY }}
+          WXT_APP_URL: ${{ vars.WXT_APP_URL }}
+        run: |
+          if [ -z "$WXT_SUPABASE_URL" ] || [ -z "$WXT_SUPABASE_ANON_KEY" ]; then
+            echo "::error::set the WXT_SUPABASE_URL and WXT_SUPABASE_ANON_KEY repository secrets"
+            exit 1
+          fi
+          pnpm typecheck
+          pnpm exec wxt zip
+          pnpm exec wxt zip -b edge
+          pnpm exec wxt zip -b firefox --mv3
+          ls -la .output/*.zip
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "$GITHUB_REF_NAME" in v0.*|*-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" extension/.output/*.zip \
+            --title "RJ Passwords $GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --verify-tag $prerelease
