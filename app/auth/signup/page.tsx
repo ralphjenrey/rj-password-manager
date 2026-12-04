@@ -127,6 +127,18 @@ export default function SignUpPage() {
               Sign in
             </Link>
           </p>
+
+          <p className="mt-4 text-[13px] leading-relaxed text-muted-foreground">
+            {"By signing up you agree to the "}
+            <Link href="/terms" className="underline underline-offset-4 hover:text-foreground">
+              Terms of service
+            </Link>
+            {" and "}
+            <Link href="/privacy" className="underline underline-offset-4 hover:text-foreground">
+              Privacy policy
+            </Link>
+            .
+          </p>
     </AuthShell>
   )
 }

@@ -168,4 +168,5 @@ profile, with steps to reproduce.
 
 ## License
 
-No license has been chosen yet, so all rights are reserved by the author.
+[MIT](LICENSE). The hosted service is also covered by its [terms of service](app/terms/page.tsx) and
+[privacy policy](app/privacy/page.tsx).
