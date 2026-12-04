@@ -56,9 +56,11 @@ Visit `http://localhost:3000` to start using the password manager.
 |----------|-------------|----------|---------------|
 | `NEXT_PUBLIC_SUPABASE_URL` | Your Supabase project URL | ✅ | Supabase Dashboard → Settings → API |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public anon key for client-side | ✅ | Supabase Dashboard → Settings → API |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role key for admin operations | ❌ | Supabase Dashboard → Settings → API |
-| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google OAuth client ID | ❌ | Google Cloud Console → Credentials |
-| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret | ❌ | Google Cloud Console → Credentials |
+| `ENCRYPTION_KEY` | Server-only, 32+ characters: signs the PIN cookie and reads not-yet-moved older logins | ✅ | `openssl rand -base64 32` |
+| `NEXT_PUBLIC_EXTENSION_CHROME_URL` / `_EDGE_URL` / `_FIREFOX_URL` | Store pages for the "Get the extension" button (hidden when unset) | ❌ | After publishing |
+
+Never put the Supabase service role key or the Google client secret in this app's environment:
+the app does not use them, and the Google secret belongs only in Supabase's Google provider settings.
 
 ### Google OAuth Setup (Optional)
 
@@ -71,7 +73,7 @@ To enable Google Sign-In:
 5. Set authorized redirect URIs:
    - `http://localhost:3000/auth/callback` (development)
    - `https://yourdomain.com/auth/callback` (production)
-6. Copy the Client ID and Client Secret to your environment variables
+6. Keep the Client ID and Client Secret for the next step (not in `.env`)
 7. In Supabase Dashboard → Authentication → Providers → Google:
    - Enable Google provider
    - Add your Client ID and Client Secret
