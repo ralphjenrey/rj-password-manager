@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Check, Copy, Download } from "lucide-react"
 import { AuthShell } from "@/components/auth-shell"
+import { SignOutButton } from "@/components/sign-out-button"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -216,7 +217,14 @@ export default function UnlockPage() {
   if (mode === "loading" || mode === "migrating") {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center text-sm text-muted-foreground" role="status">
-        {error ? <p className="max-w-sm text-destructive">{error}</p> : <p>{mode === "migrating" ? progress || "Opening your vault…" : "Loading…"}</p>}
+        {error ? (
+          <>
+            <p className="max-w-sm text-destructive">{error}</p>
+            <SignOutButton />
+          </>
+        ) : (
+          <p>{mode === "migrating" ? progress || "Opening your vault…" : "Loading…"}</p>
+        )}
       </div>
     )
   }
@@ -224,6 +232,7 @@ export default function UnlockPage() {
   if (mode === "setup") {
     return (
       <AuthShell
+        signedIn
         step="Step 3 of 3"
         title="Create a master password"
         description="It encrypts your vault in this browser. We never see it and cannot reset it."
@@ -242,6 +251,7 @@ export default function UnlockPage() {
   if (mode === "show-recovery") {
     return (
       <AuthShell
+        signedIn
         title="Save your recovery key"
         description="If you forget your master password, this key is the only way back into your vault. It is shown once."
       >
@@ -279,7 +289,7 @@ export default function UnlockPage() {
 
   if (mode === "recover") {
     return (
-      <AuthShell title="Use your recovery key" description="Type the key you saved when you created the vault, then choose a new master password.">
+      <AuthShell signedIn title="Use your recovery key" description="Type the key you saved when you created the vault, then choose a new master password.">
         {errorBox}
         <form onSubmit={handleRecover} className="space-y-4">
           <div className="space-y-2">
@@ -317,7 +327,7 @@ export default function UnlockPage() {
   }
 
   return (
-    <AuthShell title="Unlock your vault" description="Type your master password. It never leaves this browser.">
+    <AuthShell signedIn title="Unlock your vault" description="Type your master password. It never leaves this browser.">
       {errorBox}
       <form onSubmit={handleUnlock} className="space-y-4">
         <div className="space-y-2">
