@@ -23,15 +23,23 @@ async function render(note = "") {
   if (info.state === "gone") return send({ type: "save-dismiss", token })
 
   const title = info.update ? `Update the password for ${info.host}?` : `Save this login for ${info.host}?`
-  const who = info.username ? `As ${info.username}` : "No username was found on the page."
-  const status = note || (info.locked ? "Your vault is locked. Unlock it from the RJ Passwords icon in the toolbar, then press Save." : "")
+  const who = info.username ? `Username: ${info.username}` : "No username was found on the page."
+  const into = info.account ? `Saves to the RJ Passwords vault of ${info.account}` : "Not signed in to RJ Passwords"
+  const status =
+    note ||
+    (!info.account
+      ? "Sign in from the RJ Passwords icon in the toolbar, then press Save."
+      : info.locked
+        ? "Your vault is locked. Unlock it from the RJ Passwords icon in the toolbar, then press Save."
+        : "")
 
   app.replaceChildren(
     el(
       "div",
       { className: "pad" },
       el("p", { className: "strong" }, title),
-      el("p", { className: "muted small" }, who),
+      el("p", { className: "muted small wrap tight" }, who),
+      el("p", { className: "muted small wrap" }, into),
       status ? el("p", { className: "note small", role: "status" }, status) : "",
       el(
         "div",
@@ -46,7 +54,7 @@ async function render(note = "") {
 
 async function save() {
   const r = await send<{ ok: boolean; reason?: string }>({ type: "save-confirm", token })
-  if (r?.ok) return // the background closes the bar
+  if (r?.ok || r?.reason === "gone") return // the background closes the bar
   if (r?.reason === "locked") return render("Still locked. Unlock RJ Passwords from the toolbar icon, then press Save again.")
   render("Could not save. Try again.")
 }

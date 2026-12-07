@@ -332,12 +332,19 @@ async function saveInfo(s: Sender, token: string): Promise<SaveInfo> {
   const { p } = found
   const v = await unlocked()
   const update = v ? !!(await existingLogin(v.userId, v.key, p)) : false
-  return { state: "ok", host: p.host, username: p.username, update, locked: !v }
+  // read from the stored session, no network: shows which vault the login goes into
+  const { data } = await supabase.auth.getSession()
+  const account = data.session?.user.email ?? null
+  return { state: "ok", host: p.host, username: p.username, update, locked: !v, account }
 }
 
 async function saveConfirm(s: Sender, token: string) {
   const found = await pendingFor(s, token)
-  if (!found) return { ok: false, reason: "gone" }
+  if (!found) {
+    // expired or replaced by a newer sign-in: nothing left to save, so just close the bar
+    if (s.tab?.id) await closeSaveBar(s.tab.id)
+    return { ok: false, reason: "gone" }
+  }
   const { tabId, p } = found
   const v = await unlocked()
   if (!v) return { ok: false, reason: "locked" }
@@ -363,20 +370,31 @@ async function saveConfirm(s: Sender, token: string) {
   cache = null
   await addSaved(v.userId, p.host, p.username)
   await browser.storage.session.remove([`save:${tabId}`, `user:${tabId}`])
-  await browser.tabs.sendMessage(tabId, { type: "close-save-bar" } satisfies ToContent, { frameId: 0 }).catch(() => {})
+  await closeSaveBar(tabId)
   return { ok: true, updated: !!existing }
 }
 
+const closeSaveBar = (tabId: number) =>
+  browser.tabs.sendMessage(tabId, { type: "close-save-bar" } satisfies ToContent, { frameId: 0 }).catch(() => {})
+
+// Closing always works, even when the offer behind the bar has expired (5 minutes) or was replaced
+// by a newer sign-in in the same tab: a bar must never get stuck on the page.
 async function saveDismiss(s: Sender, token: string, never: boolean) {
   const found = await pendingFor(s, token)
-  if (!found) return { ok: false }
-  if (never) {
+  if (found) {
+    if (never) {
+      const list = await neverSites()
+      const site = siteOf(found.p.host)
+      if (!list.includes(site)) await browser.storage.local.set({ neverSave: [...list, site] })
+    }
+    await browser.storage.session.remove(`save:${found.tabId}`)
+  } else if (never && s.tab?.url) {
+    // the offer is gone, but "never" still applies to the site the bar is on
+    const here = hostOf(s.tab.url)
     const list = await neverSites()
-    const site = siteOf(found.p.host)
-    if (!list.includes(site)) await browser.storage.local.set({ neverSave: [...list, site] })
+    if (here && !list.includes(siteOf(here))) await browser.storage.local.set({ neverSave: [...list, siteOf(here)] })
   }
-  await browser.storage.session.remove(`save:${found.tabId}`)
-  await browser.tabs.sendMessage(found.tabId, { type: "close-save-bar" } satisfies ToContent, { frameId: 0 }).catch(() => {})
+  if (s.tab?.id) await closeSaveBar(s.tab.id)
   return { ok: true }
 }
 
