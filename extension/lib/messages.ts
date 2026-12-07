@@ -46,7 +46,15 @@ export type MenuList =
 
 export type SaveInfo =
   | { state: "gone" }
-  | { state: "ok"; host: string; username: string | null; update: boolean; locked: boolean }
+  | {
+      state: "ok"
+      host: string
+      username: string | null
+      update: boolean
+      locked: boolean
+      /** email of the RJ Passwords account the login would be saved to; null when signed out */
+      account: string | null
+    }
 
 // ---------- passkeys ----------
 
