@@ -88,7 +88,7 @@ export default function PinVerifyPage() {
   }
 
   return (
-    <AuthShell title="Enter your PIN" description="Type your 6-digit PIN to open the vault.">
+    <AuthShell signedIn title="Enter your PIN" description="Type your 6-digit PIN to open the vault.">
         <div className="space-y-6">
           {error && (
             <Alert variant="destructive">
